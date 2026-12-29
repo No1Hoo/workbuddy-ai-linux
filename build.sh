@@ -131,7 +131,14 @@ prepare_environment() {
 # A sanitised PATH: system directories plus the chosen Node. Deliberately
 # excludes anything that could carry shimmed coreutils.
 clean_path() {
-    echo "$NODE_BIN_DIR:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    # Host g++ 9.3 lacks -std=gnu++20 required by Electron 37 native modules;
+    # prefer user-level gcc-10/g++-10 shims when present, without changing /usr/bin.
+    local cxx_shim="$HOME/.local/build-bin"
+    if [ -x "$cxx_shim/g++" ]; then
+        echo "$NODE_BIN_DIR:$cxx_shim:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    else
+        echo "$NODE_BIN_DIR:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    fi
 }
 
 # ------------------------------------------------------------- inputs -------
@@ -172,7 +179,7 @@ build_app() {
     log="$LOG_DIR/convert-$(date +%Y%m%d-%H%M%S).log"
     info "converting DMG to a Linux app (log: $log)"
     /usr/bin/rm -rf "$APP_DIR"
-    rm -rf "${TMP_DIR:?}"/*
+    /usr/bin/rm -rf "${TMP_DIR:?}"/*
 
     env -i \
         HOME="$HOME" \

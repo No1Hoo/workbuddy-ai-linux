@@ -142,6 +142,71 @@ It installs to `~/.local` and registers the desktop entry and both URI schemes
 against the user's own XDG directories, which the desktop session picks up
 immediately — no root, no `dpkg` database.
 
+### 7. Legacy p7zip 16.02 → cannot extract the DMG
+
+`find_7z()` (in `upstream/port-tool/lib-common.sh`) prefers `7zz`, then falls
+back to `7z` and rejects major version < 21. Kylin V10 ships `p7zip-full`
+16.02 as `/usr/bin/7z`, which fails with:
+
+```
+[ERROR] Found legacy p7zip (version 16), which cannot extract modern DMG files properly.
+```
+
+Install the official `7zip` package, which provides `/usr/bin/7zz` (23.01) and
+coexists with `p7zip-full` without removing it:
+
+```bash
+sudo apt install -y 7zip
+find_7z   # should now resolve to /usr/bin/7zz
+```
+
+`/usr/bin/7zz` lies inside `build.sh`'s `clean_path()`, so `env -i` picks it up
+automatically.
+
+### 8. Host g++ 9.3 lacks `-std=gnu++20`
+
+Electron 37's native-module rebuild (`node-pty@1.1.0`) compiles with
+`-std=gnu++20`, which Kylin's default `g++ 9.3` does not recognize:
+
+```
+g++: error: unrecognized command line option '-std=gnu++20'; did you mean '-std=gnu++2a'?
+```
+
+`g++-10` (10.3) already supports `-std=gnu++20` and is installed on this host.
+`build.sh` prepends `$HOME/.local/build-bin` to `clean_path()` when that
+directory provides a `g++` shim, so the system compiler stays untouched:
+
+```bash
+mkdir -p "$HOME/.local/build-bin"
+ln -sf /usr/bin/gcc-10 "$HOME/.local/build-bin/gcc"
+ln -sf /usr/bin/g++-10 "$HOME/.local/build-bin/g++"
+```
+
+To verify what the build actually sees:
+
+```bash
+env -i PATH="$HOME/.local/build-bin:/usr/bin:/bin" bash -c 'g++ --version | head -1'
+```
+
+### 9. Upstream `port-tool/install.sh` lacks the executable bit
+
+Upstream commit `c2b731cf` tracks `upstream/port-tool/install.sh` with git mode
+`100644`, so a fresh checkout has mode `664` (no `x`). `build.sh`'s
+`ensure_upstream()` checks `[ -x "$PORT_TOOL/install.sh" ]`, which fails even
+though the file exists and is invoked via `bash "$PORT_TOOL/install.sh"` —
+causing an endless "missing → bootstrap → still missing" loop:
+
+```
+[build] ERROR: port-tool/install.sh still missing after bootstrap
+```
+
+`bootstrap.sh` now restores the exec bit after fetching, so both a fresh
+bootstrap and `--force` satisfy the check:
+
+```bash
+chmod +x "$UPSTREAM/port-tool/install.sh"
+```
+
 ---
 
 ## Diagnostic one-liners
