@@ -91,6 +91,11 @@ mkdir -p "$UPSTREAM"
 fetch_at_commit "$UPSTREAM/port-tool" "$PORT_REPO" "$PORT_COMMIT" "port-tool"
 fetch_at_commit "$UPSTREAM/deb-tool"  "$DEB_REPO"  "$DEB_COMMIT"  "deb-tool"
 
+# Upstream c2b731cf tracks port-tool/install.sh as mode 100644 (non-executable),
+# but build.sh's ensure_upstream() checks `-x`. Restore the exec bit so a fresh
+# bootstrap (including --force) satisfies that check.
+chmod +x "$UPSTREAM/port-tool/install.sh"
+
 # ------------------------------------------------------------- patching ------
 # The patch is idempotent: if it is already applied we say so instead of
 # failing, so `bootstrap.sh` can be re-run safely at any time.
